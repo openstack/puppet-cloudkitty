@@ -15,14 +15,6 @@
 #   (optional) Whether the service should be managed by Puppet.
 #   Defaults to 'true'.
 #
-# [*host_ip*]
-#   (Optional) Host serving the API.
-#   Defaults to $facts['os_service_default'].
-#
-# [*port*]
-#   (Optional) Host port serving the API.
-#   Defaults to $facts['os_service_default'].
-#
 # [*pecan_debug*]
 #   (Optional) Toggle Pecan Debug Middleware.
 #   Defaults to $facts['os_service_default'].
@@ -49,22 +41,40 @@
 #   (Optional) Set max request body size
 #   Defaults to $facts['os_service_default'].
 #
+# DEPRECATED PARAMETERS
+#
+# [*host_ip*]
+#   (Optional) Host serving the API.
+#   Defaults to undef.
+#
+# [*port*]
+#   (Optional) Host port serving the API.
+#   Defaults to undef.
+#
 class cloudkitty::api (
   Stdlib::Ensure::Package $package_ensure = 'present',
   Boolean $manage_service                 = true,
   Boolean $enabled                        = true,
-  $host_ip                                = $facts['os_service_default'],
-  $port                                   = $facts['os_service_default'],
   $pecan_debug                            = $facts['os_service_default'],
   Boolean $sync_db                        = true,
   String[1] $service_name                 = 'httpd',
   $enable_proxy_headers_parsing           = $facts['os_service_default'],
   $max_request_body_size                  = $facts['os_service_default'],
+  # DEPRECATED PARAMETERS
+  $host_ip                                = undef,
+  $port                                   = undef,
 ) {
   include cloudkitty
   include cloudkitty::deps
   include cloudkitty::params
   include cloudkitty::policy
+
+  if $host_ip != undef {
+    warning('The host_ip parameter is deprecated and has no effect')
+  }
+  if $port != undef {
+    warning('The port parameter is deprecated and has no effect')
+  }
 
   package { 'cloudkitty-api':
     ensure => $package_ensure,
@@ -113,9 +123,13 @@ class cloudkitty::api (
   }
 
   cloudkitty_config {
-    'api/host_ip':     value => $host_ip;
-    'api/port':        value => $port;
     'api/pecan_debug': value => $pecan_debug;
+  }
+
+  # TODO(tkajinam): Remove this after 2027.1 release
+  cloudkitty_config {
+    'api/host_ip': ensure => absent;
+    'api/port':    ensure => absent;
   }
 
   oslo::middleware { 'cloudkitty_config':
