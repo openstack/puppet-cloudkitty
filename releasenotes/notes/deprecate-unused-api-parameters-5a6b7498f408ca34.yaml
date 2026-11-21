@@ -1,0 +1,5 @@
+---
+deprecations:
+  - |
+    The ``host_ip`` parameter and the ``port`` parameter of
+    the ``cloudkitty::api`` class have been deprecated and have no effect now.
