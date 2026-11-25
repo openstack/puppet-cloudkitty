@@ -3,34 +3,33 @@ require 'spec_helper'
 describe 'cloudkitty::api' do
 
   let :params do
-    { :enabled                      => true,
-      :manage_service               => true,
-      :pecan_debug                  => false,
-      :enable_proxy_headers_parsing => true,
-      :max_request_body_size        => 102400,}
+    { :service_name => 'httpd' }
   end
 
   let :pre_condition do
-     "include cloudkitty::db
-     include apache
-     class { 'cloudkitty': }
-     class { 'cloudkitty::keystone::authtoken':
-       password => 'a_big_secret',
-     }"
+    <<-EOS
+    include apache
+    class { 'cloudkitty': }
+    class { 'cloudkitty::keystone::authtoken':
+      password => 'a_big_secret',
+    }
+EOS
    end
 
   shared_examples 'cloudkitty-api' do
-    context 'with required params' do
+    context 'with defaults' do
       it { is_expected.to contain_class('cloudkitty') }
       it { is_expected.to contain_class('cloudkitty::params') }
       it { is_expected.to contain_class('cloudkitty::deps') }
       it { is_expected.to contain_class('cloudkitty::policy') }
 
-      it { is_expected.to contain_cloudkitty_config('api/pecan_debug').with_value( params[:pecan_debug] ) }
-      it { is_expected.to contain_oslo__middleware('cloudkitty_config').with(
-        :enable_proxy_headers_parsing => params[:enable_proxy_headers_parsing],
-        :max_request_body_size        => params[:max_request_body_size],
-      ) }
+      it 'configures defaults' do
+        is_expected.to contain_cloudkitty_config('api/pecan_debug').with_value('<SERVICE DEFAULT>')
+        is_expected.to contain_oslo__middleware('cloudkitty_config').with(
+          :enable_proxy_headers_parsing => '<SERVICE DEFAULT>',
+          :max_request_body_size        => '<SERVICE DEFAULT>',
+        )
+      end
 
       it 'installs cloudkitty-api package' do
         is_expected.to contain_package('cloudkitty-api').with(
@@ -38,6 +37,62 @@ describe 'cloudkitty::api' do
           :name   => platform_params[:api_package_name],
           :tag    => ['openstack', 'cloudkitty-package'],
         )
+      end
+    end
+
+    context 'with parameters'
+      before do
+        params.merge!({
+          :pecan_debug                  => false,
+          :enable_proxy_headers_parsing => true,
+          :max_request_body_size        => 102400,
+        })
+      end
+
+      it 'configures overridden values' do
+        is_expected.to contain_cloudkitty_config('api/pecan_debug').with_value(params[:pecan_debug])
+        is_expected.to contain_oslo__middleware('cloudkitty_config').with(
+          :enable_proxy_headers_parsing => params[:enable_proxy_headers_parsing],
+          :max_request_body_size        => params[:max_request_body_size],
+        )
+      end
+    end
+  end
+
+  shared_examples 'cloudkitty-api with standalone service' do
+    let :params do
+      {}
+    end
+
+    [{:enabled => true}, {:enabled => false}].each do |param_hash|
+      context "when service should be #{param_hash[:enabled] ? 'enabled' : 'disabled'}" do
+        before do
+          params.merge!(param_hash)
+        end
+
+        it 'configures cloudkitty-api service' do
+          is_expected.to contain_service('cloudkitty-api').with(
+            :ensure     => params[:enabled] ? 'running' : 'stopped',
+            :name       => platform_params[:api_service_name],
+            :enable     => params[:enabled],
+            :hasstatus  => true,
+            :hasrestart => true,
+            :tag        => 'cloudkitty-service',
+          )
+        end
+      end
+    end
+
+    context 'with disabled service management' do
+      before do
+        params.merge!({
+          :manage_service => false,
+          :enabled        => false
+        })
+      end
+
+      it 'should not configure cloudkitty-api service' do
+        is_expected.to_not contain_service('cloudkitty-api')
       end
     end
 
@@ -56,36 +111,6 @@ describe 'cloudkitty::api' do
       end
     end
 
-    context 'when running cloudkitty-api as standalone' do
-      before do
-        params.merge!({ :service_name => platform_params[:api_service_name] })
-      end
-
-      it 'configures cloudkitty-api service as standalone' do
-        is_expected.to contain_service('cloudkitty-api').with(
-          :ensure     => 'running',
-          :name       => platform_params[:api_service_name],
-          :enable     => true,
-          :hasstatus  => true,
-          :hasrestart => true,
-          :tag        => 'cloudkitty-service',
-        )
-      end
-    end
-
-    context 'with $sync_db set to false in ::cloudkitty' do
-      before do
-        params.merge!({
-          :sync_db => false,
-        })
-      end
-
-      it 'configures cloudkitty-api service to not subscribe to the dbsync resource' do
-        is_expected.to contain_service('cloudkitty-api').that_subscribes_to(nil)
-      end
-    end
-  end
-
   on_supported_os({
     :supported_os => OSDefaults.get_supported_os
   }).each do |os,facts|
@@ -100,11 +125,13 @@ describe 'cloudkitty::api' do
           { :api_package_name => 'cloudkitty-api',
             :api_service_name => 'cloudkitty-api' }
         when 'RedHat'
-          { :api_package_name => 'openstack-cloudkitty-api',
-            :api_service_name => 'cloudkitty-api' }
+          { :api_package_name => 'openstack-cloudkitty-api' }
         end
       end
 
+      if facts[:os]['family'] == 'Debian'
+        it_behaves_like 'cloudkitty-api with standalone service'
+      end
       it_behaves_like 'cloudkitty-api'
     end
   end

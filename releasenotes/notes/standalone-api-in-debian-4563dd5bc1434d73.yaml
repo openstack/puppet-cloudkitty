@@ -1,0 +1,10 @@
+---
+upgrade:
+  - |
+    The ``cloudkitty::api`` class now uses the standalone ``cloudkitty-api``
+    service in Ubuntu and Debian by default. Set the ``service_name``
+    parameter to use apache web server instead.
+
+  - |
+    The ``cloudkitty::api::service_name`` parameter should now be explicitly
+    set to 'httpd' in CentOS.

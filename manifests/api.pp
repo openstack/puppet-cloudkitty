@@ -30,7 +30,7 @@
 #   service, and you must use another class to configure that
 #   web service. For example, use class { 'cloudkitty::wsgi::apache'...}
 #   to make cloudkitty-api be a web app using apache mod_wsgi.
-#   Defaults to 'httpd'
+#   Defaults to $cloudkitty::params::api_service_name
 #
 # [*enable_proxy_headers_parsing*]
 #   (Optional) Enable paste middleware to handle SSL requests through
@@ -57,16 +57,15 @@ class cloudkitty::api (
   Boolean $enabled                        = true,
   $pecan_debug                            = $facts['os_service_default'],
   Boolean $sync_db                        = true,
-  String[1] $service_name                 = 'httpd',
+  String[1] $service_name                 = $cloudkitty::params::api_service_name,
   $enable_proxy_headers_parsing           = $facts['os_service_default'],
   $max_request_body_size                  = $facts['os_service_default'],
   # DEPRECATED PARAMETERS
   $host_ip                                = undef,
   $port                                   = undef,
-) {
+) inherits cloudkitty::params {
   include cloudkitty
   include cloudkitty::deps
-  include cloudkitty::params
   include cloudkitty::policy
 
   if $host_ip != undef {
@@ -91,15 +90,18 @@ class cloudkitty::api (
       'httpd': {
         Service <| title == 'httpd' |> { tag +> 'cloudkitty-service' }
 
-        service { 'cloudkitty-api':
-          ensure => 'stopped',
-          name   => $cloudkitty::params::api_service_name,
-          enable => false,
-          tag    => 'cloudkitty-service',
-        }
+        if $cloudkitty::params::api_service_name {
+          service { 'cloudkitty-api':
+            ensure => 'stopped',
+            name   => $cloudkitty::params::api_service_name,
+            enable => false,
+            tag    => 'cloudkitty-service',
+          }
 
-        # we need to make sure cloudkitty-api/eventlet is stopped before trying to start apache
-        Service['cloudkitty-api'] -> Service['httpd']
+          # we need to make sure cloudkitty-api is stopped before trying to
+          # start apache
+          Service['cloudkitty-api'] -> Service['httpd']
+        }
 
         Cloudkitty_api_paste_ini<||> ~> Service['httpd']
       }
