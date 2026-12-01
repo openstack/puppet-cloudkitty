@@ -1,12 +1,9 @@
-Team and repository tags
-========================
+puppet-cloudkitty
+=================
 
-[![Team and repository tags](https://governance.openstack.org/tc/badges/puppet-cloudkitty.svg)](https://governance.openstack.org/tc/reference/tags/index.html)
+![Repository tags](https://governance.openstack.org/tc/badges/puppet-cloudkitty.svg)
 
 <!-- Change things from this point on -->
-
-cloudkitty
-==========
 
 #### Table of Contents
 
